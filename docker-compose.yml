@@ -1,0 +1,7 @@
+services:
+  web:
+    build: .
+    ports:
+      - "14015:13811"
+    volumes:
+      - ./data:/app/data
