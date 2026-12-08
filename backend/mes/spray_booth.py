@@ -35,6 +35,35 @@ def hold_token(conn: sqlite3.Connection, code: str, holder: str) -> dict[str, An
     conn.commit()
     return get_booth(conn, code)
 
+
+def release_state(conn: sqlite3.Connection, code: str) -> dict[str, Any]:
+    """放行灯：枪对中 AND 在位批次克重已称稳。秤盘空着时灯应灭（tileglaze-05）。"""
+    booth = get_booth(conn, code)
+    reasons: list[str] = []
+    if not booth["gun_centered"]:
+        reasons.append("喷枪未对中")
+    run = conn.execute(
+        """SELECT id, run_no, wet_g, scale_valid FROM glaze_runs
+        WHERE spray_booth=? AND status IN ('draft','spraying')
+        ORDER BY id DESC LIMIT 1""",
+        (code,),
+    ).fetchone()
+    if run and (not run["scale_valid"] or run["wet_g"] is None):
+        reasons.append(f"批次{run['run_no']}秤未称稳")
+    return {
+        "booth_code": code,
+        "release_ok": not reasons,
+        "release_reasons": reasons,
+    }
+
+
+def list_booth_states(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """喷釉位列表 + 放行灯态（估数不得连带放枪）。"""
+    out = []
+    for booth in list_booths(conn):
+        out.append({**booth, **release_state(conn, booth["booth_code"])})
+    return out
+
 def booth_hint_0(ctx: dict[str, object] | None = None) -> dict[str, object]:
     """spray_booth 领域提示 #0，供 policy/总览引用。"""
     base = ctx or {}

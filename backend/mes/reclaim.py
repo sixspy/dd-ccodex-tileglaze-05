@@ -5,6 +5,8 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
+from backend.mes.errors import RuleError
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -25,6 +27,19 @@ def list_reclaim(conn: sqlite3.Connection, q: str | None = None) -> list[dict[st
 def align_wet_reclaim(
     conn: sqlite3.Connection, run_id: int, wet_g: float, reclaim_g: float
 ) -> dict[str, Any]:
+    run = conn.execute(
+        "SELECT run_no, wet_g, scale_valid FROM glaze_runs WHERE id=?", (run_id,)
+    ).fetchone()
+    if not run:
+        raise KeyError(f"批次#{run_id}不存在")
+    if not run["scale_valid"] or run["wet_g"] is None:
+        # 回收侧若出现估出来的克重，整笔记废
+        conn.execute(
+            "UPDATE reclaim_batches SET status='void', aligned=0 WHERE run_id=?",
+            (run_id,),
+        )
+        conn.commit()
+        raise RuleError(f"批次{run['run_no']}克重为估算或未称稳：回收对齐整笔记废")
     conn.execute(
         "INSERT INTO align_pairs(run_id, wet_g, reclaim_g, aligned, written_at) VALUES (?,?,?,1,?)",
         (run_id, wet_g, reclaim_g, _now()),

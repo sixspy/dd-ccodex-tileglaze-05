@@ -30,6 +30,19 @@ def check_wet_g(wet_g: float | None) -> dict[str, Any]:
     return {"ok": True, "code": "wet_ok", "message": "湿釉克重可读"}
 
 
+def check_scale_valid(run: dict[str, Any]) -> dict[str, Any]:
+    """淋釉批次秤稳闸：空秤不得显示已称稳（tileglaze-05 假绿咬点）。"""
+    if run.get("scale_valid") and run.get("wet_g") is not None:
+        return {"ok": True, "code": "scale_ok", "message": "克重已称稳落库"}
+    if run.get("wet_g") is not None:
+        return {
+            "ok": False,
+            "code": "scale_unverified",
+            "message": "克重未经秤稳确认（疑估算顶替）",
+        }
+    return {"ok": False, "code": "scale_empty", "message": "秤未称稳，克重格留白"}
+
+
 def check_car_cleaned(conn: sqlite3.Connection, car_no: str | None) -> dict[str, Any]:
     if not car_no:
         return {"ok": False, "code": "car_missing", "message": "未挂窑车"}
@@ -111,6 +124,7 @@ def assemble_panel_checks(conn: sqlite3.Connection, run: dict[str, Any]) -> list
     checks = [
         check_viscosity(run.get("viscosity_cp")),
         check_wet_g(run.get("wet_g")),
+        check_scale_valid(run),
         check_car_cleaned(conn, run.get("car_no")),
         check_pressure(conn, run.get("car_no")),
         check_booth_centered(conn, run.get("spray_booth")),

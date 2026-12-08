@@ -31,8 +31,21 @@ SCHEMA = [
         spray_booth TEXT,
         kiln_zone TEXT,
         note TEXT,
+        wet_g_source TEXT,
+        scale_valid INTEGER DEFAULT 0,
+        weighed_by TEXT,
+        weighed_at TEXT,
         created_at TEXT,
         updated_at TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS scale_readings (
+        id INTEGER PRIMARY KEY,
+        run_id INTEGER NOT NULL,
+        operator TEXT NOT NULL,
+        stable INTEGER DEFAULT 0,
+        grams REAL,
+        note TEXT,
+        created_at TEXT
     )""",
     """CREATE TABLE IF NOT EXISTS kiln_cars (
         id INTEGER PRIMARY KEY,
@@ -97,6 +110,7 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS shadow_bins (
         id INTEGER PRIMARY KEY,
         kind TEXT,
+        run_id INTEGER,
         payload TEXT,
         promoted INTEGER DEFAULT 0
     )""",
@@ -117,7 +131,27 @@ SCHEMA = [
     "CREATE INDEX IF NOT EXISTS idx_runs_status ON glaze_runs(status)",
     "CREATE INDEX IF NOT EXISTS idx_runs_car ON glaze_runs(car_no)",
     "CREATE INDEX IF NOT EXISTS idx_runs_no ON glaze_runs(run_no)",
+    "CREATE INDEX IF NOT EXISTS idx_scale_readings_run ON scale_readings(run_id)",
+    "CREATE INDEX IF NOT EXISTS idx_shadow_bins_run ON shadow_bins(run_id)",
 ]
+
+
+# 既有库补列（新装由 SCHEMA 全量建表覆盖）。
+_MIGRATIONS = [
+    ("glaze_runs", "wet_g_source", "ALTER TABLE glaze_runs ADD COLUMN wet_g_source TEXT"),
+    ("glaze_runs", "scale_valid", "ALTER TABLE glaze_runs ADD COLUMN scale_valid INTEGER DEFAULT 0"),
+    ("glaze_runs", "weighed_by", "ALTER TABLE glaze_runs ADD COLUMN weighed_by TEXT"),
+    ("glaze_runs", "weighed_at", "ALTER TABLE glaze_runs ADD COLUMN weighed_at TEXT"),
+    ("shadow_bins", "run_id", "ALTER TABLE shadow_bins ADD COLUMN run_id INTEGER"),
+]
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    for table, column, ddl in _MIGRATIONS:
+        cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            conn.execute(ddl)
+    conn.commit()
 
 
 def connect() -> sqlite3.Connection:
@@ -133,6 +167,7 @@ def bootstrap() -> sqlite3.Connection:
     for sql in SCHEMA:
         conn.execute(sql)
     conn.commit()
+    migrate(conn)
     if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         seed(conn)
     return conn

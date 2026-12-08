@@ -5,6 +5,8 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
+from backend.mes.errors import RuleError
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -33,6 +35,13 @@ def mark_cleaned(conn: sqlite3.Connection, car_no: str, note: str = "") -> dict[
 
 
 def attach_run(conn: sqlite3.Connection, car_no: str, run_id: int) -> dict[str, Any]:
+    run = conn.execute(
+        "SELECT run_no, wet_g, scale_valid FROM glaze_runs WHERE id=?", (run_id,)
+    ).fetchone()
+    if not run:
+        raise KeyError(f"批次#{run_id}不存在")
+    if not run["scale_valid"] or run["wet_g"] is None:
+        raise RuleError(f"批次{run['run_no']}克重未称稳：窑车不接收估数装车")
     conn.execute(
         "UPDATE kiln_cars SET last_run_id=?, load_status='loaded', updated_at=? WHERE car_no=?",
         (run_id, _now(), car_no),

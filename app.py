@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.bootstrap.db import bootstrap, table_counts
 from backend.bootstrap import operators
+from backend.mes.errors import RuleError
 from backend.mes import (
     glaze_line,
     kiln_cars,
@@ -45,10 +46,6 @@ FRONTEND = ROOT / "frontend"
 
 app = FastAPI(title="瓷砖施釉窑台", version="1.0.0")
 _conn: sqlite3.Connection | None = None
-
-
-class RuleError(Exception):
-    pass
 
 
 def conn() -> sqlite3.Connection:
@@ -169,7 +166,82 @@ def api_mes_booths(
     x_token: str | None = Header(default=None),
 ):
     _user(authorization, x_token)
-    return {"items": spray_booth.list_booths(conn())}
+    return {"items": spray_booth.list_booth_states(conn())}
+
+
+class ScaleReadingBody(BaseModel):
+    stable: bool
+    grams: float | None = None
+    note: str = ""
+
+
+class WeighBody(BaseModel):
+    grams: float = Field(..., gt=0, le=2500)
+
+
+class EstimateBody(BaseModel):
+    grams: float = Field(..., gt=0, le=2500)
+
+
+@app.post("/api/mes/runs/{run_id}/scale-reading")
+def api_scale_reading(
+    run_id: int,
+    body: ScaleReadingBody,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    u = _user(authorization, x_token, write=True)
+    try:
+        reading = glaze_line.record_scale_reading(
+            conn(), run_id, u["username"], body.stable, body.grams, body.note
+        )
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+    return {"ok": True, "reading": reading}
+
+
+@app.post("/api/mes/runs/{run_id}/weigh")
+def api_weigh(
+    run_id: int,
+    body: WeighBody,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    u = _user(authorization, x_token, write=True)
+    try:
+        run = glaze_line.record_weighing(conn(), run_id, body.grams, u["username"])
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+    return {"ok": True, "run": run}
+
+
+@app.post("/api/mes/runs/{run_id}/estimate")
+def api_estimate(
+    run_id: int,
+    body: EstimateBody,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    u = _user(authorization, x_token, write=True)
+    try:
+        bin_row = glaze_line.submit_estimate(conn(), run_id, body.grams, u["username"])
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+    return {"ok": True, "shadow": bin_row}
+
+
+@app.post("/api/mes/runs/{run_id}/estimate/promote")
+def api_estimate_promote(
+    run_id: int,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    u = _user(authorization, x_token, write=True)
+    try:
+        run = glaze_line.promote_estimate(conn(), run_id, u["username"])
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+    return {"ok": True, "run": run}
 
 
 @app.get("/api/mes/schedule")

@@ -7,6 +7,12 @@
       "display_name": "淋釉甲班"
     },
     {
+      "username": "glaze02",
+      "password": "glaze02",
+      "role": "operator",
+      "display_name": "淋釉乙班"
+    },
+    {
       "username": "kiln01",
       "password": "kiln01",
       "role": "lead",
@@ -34,6 +40,10 @@
         "spray_booth": "SP-02",
         "kiln_zone": "Z2",
         "note": "种子批次",
+        "wet_g_source": "scale",
+        "scale_valid": 1,
+        "weighed_by": "glaze01",
+        "weighed_at": "2026-12-04T07:50:00+00:00",
         "created_at": "2026-12-04T06:00:00+00:00",
         "updated_at": "2026-12-04T08:00:00+00:00"
       }
@@ -45,10 +55,10 @@
         "car_no": "K-11",
         "glaze_code": "GZ-Jade-07",
         "viscosity_cp": 38.0,
-        "wet_g": 1150.0,
         "status": "spraying",
         "trial_flag": 1,
         "spray_booth": "SP-01",
+        "note": "秤未称稳，估算便签不得入格",
         "created_at": "2026-12-04T07:00:00+00:00",
         "updated_at": "2026-12-04T07:30:00+00:00"
       }
